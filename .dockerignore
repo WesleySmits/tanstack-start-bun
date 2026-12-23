@@ -1,0 +1,15 @@
+.git
+node_modules
+**/node_modules
+.output
+.tanstack
+dist
+storybook-static
+coverage
+playwright-report
+test-results
+packages/compiler-experiment
+.fallow
+.env*
+**/.env*
+*.log

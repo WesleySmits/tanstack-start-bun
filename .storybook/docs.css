@@ -1,0 +1,23 @@
+@layer app {
+  .docs-props {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-gutter: auto;
+  }
+
+  .docs-props:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  .sbdocs-wrapper .sbdocs-content {
+    min-width: 0;
+  }
+
+  @media (max-width: 600px) {
+    .sbdocs-wrapper {
+      padding: 24px 16px !important;
+    }
+  }
+}

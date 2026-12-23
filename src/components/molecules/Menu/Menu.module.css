@@ -1,0 +1,7 @@
+@layer components {
+  .popup {
+    min-width: 12rem;
+    padding: var(--space-1);
+    border-radius: var(--radius-md);
+  }
+}

@@ -1,0 +1,38 @@
+@layer components {
+  .control {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    width: 38px;
+    height: 22px;
+    padding: 2px;
+    border: 1px solid var(--color-control-border);
+    border-radius: 11px;
+    background: var(--color-field);
+    transition: background-color var(--duration-fast);
+  }
+  .control[data-checked] {
+    border-color: var(--color-action);
+    background: var(--color-action);
+  }
+  .control:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  .thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--color-text);
+  }
+  .control[data-checked] .thumb {
+    background: var(--color-on-action);
+    transform: translateX(16px);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .thumb {
+      transition: transform var(--duration-fast);
+    }
+  }
+}

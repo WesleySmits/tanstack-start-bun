@@ -1,0 +1,17 @@
+@layer theme {
+  [data-theme='light'] {
+    color-scheme: light;
+    --color-background: #f8fbfa;
+    --color-surface: #fff;
+    --color-field: #fff;
+    --color-text: #102727;
+    --color-text-muted: #526969;
+    --color-border: #b7c9c6;
+    --color-control-border: #71847f;
+    --color-action: #087b75;
+    --color-on-action: #fff;
+    --color-danger: #bd3545;
+    --color-focus: #006c68;
+    --shadow-popup: 0 16px 40px rgb(12 39 39 / 16%);
+  }
+}

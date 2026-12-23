@@ -1,0 +1,14 @@
+{
+  "name": "@wesley/ts-rust",
+  "private": true,
+  "packageManager": "bun@1.5.0",
+  "scripts": {
+    "typecheck": "tsc-rs --project ../../tsconfig.json --noEmit && tsc-rs --project ../../tests/quality/tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "tsc-rs": "0.8.0"
+  },
+  "trustedDependencies": [
+    "tsc-rs"
+  ]
+}

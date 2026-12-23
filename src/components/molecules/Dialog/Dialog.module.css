@@ -1,0 +1,63 @@
+@layer components {
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-overlay);
+    background: var(--color-backdrop);
+  }
+  .popup {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    z-index: calc(var(--z-overlay) + 1);
+    box-sizing: border-box;
+    width: min(32rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    padding: var(--space-6);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+    color: var(--color-text);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-popup);
+    transform: translate(-50%, -50%);
+  }
+  .title {
+    margin: 0;
+    padding-right: var(--space-8);
+    font-size: var(--font-size-lg);
+  }
+  .description {
+    margin: var(--space-2) 0 0;
+    color: var(--color-text-muted);
+  }
+  .content {
+    margin-top: var(--space-6);
+  }
+  .close {
+    position: absolute;
+    top: var(--space-3);
+    right: var(--space-3);
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border: 0;
+    border-radius: var(--radius-sm);
+    font-size: 1.5rem;
+    color: var(--color-text);
+    background: transparent;
+    cursor: pointer;
+  }
+  @media (hover: hover) {
+    .close:hover {
+      background: var(--color-field);
+    }
+  }
+  .close:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+}

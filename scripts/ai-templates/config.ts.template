@@ -1,0 +1,101 @@
+import { AiError } from './AiError';
+
+type Env = Readonly<Record<string, string | undefined>>;
+
+/** Creates an adapter for one call, bounded by the call's deadline. */
+export type AdapterFactory<TAdapter> = (timeoutMs: number) => TAdapter;
+
+export interface Provider<TAdapter> {
+  /** The variable that holds this provider's API key. */
+  apiKeyName: string;
+  select: (model: string) => ((apiKey: string, timeoutMs: number) => TAdapter) | undefined;
+}
+
+export type Providers<TAdapter> = Readonly<Record<string, Provider<TAdapter>>>;
+
+export type CapabilityConfig<TAdapter> =
+  | { status: 'missing' }
+  | { status: 'invalid'; problems: string[] }
+  | { status: 'configured'; createAdapter: AdapterFactory<TAdapter> };
+
+/** Pairs a provider's models with its adapter: only a listed model type-checks or passes runtime validation. */
+export function defineProvider<const TModel extends string, TAdapter>(
+  apiKeyName: string,
+  models: readonly TModel[],
+  create: (model: TModel, apiKey: string, timeoutMs: number) => TAdapter,
+): Provider<TAdapter> {
+  return {
+    apiKeyName,
+    select: (model) => {
+      const supported = models.find((item) => item === model);
+
+      return supported === undefined ? undefined : (apiKey, timeoutMs) => create(supported, apiKey, timeoutMs);
+    },
+  };
+}
+
+/**
+ * Reads `<prefix>_PROVIDER`, `<prefix>_MODEL` and the provider's API key. An empty provider disables the
+ * capability. Problems name variables, never values.
+ */
+export function readCapability<TAdapter>(
+  env: Env,
+  prefix: string,
+  providers: Providers<TAdapter>,
+): CapabilityConfig<TAdapter> {
+  const name = readEnv(env, `${prefix}_PROVIDER`);
+  if (name === undefined) {
+    return { status: 'missing' };
+  }
+
+  const provider = Object.hasOwn(providers, name) ? providers[name] : undefined;
+  if (!provider) {
+    return { status: 'invalid', problems: [`${prefix}_PROVIDER must be one of: ${Object.keys(providers).join(', ')}`] };
+  }
+
+  const model = readEnv(env, `${prefix}_MODEL`);
+  const create = model === undefined ? undefined : provider.select(model);
+  const apiKey = readEnv(env, provider.apiKeyName);
+  if (create && apiKey !== undefined) {
+    return { status: 'configured', createAdapter: (timeoutMs) => create(apiKey, timeoutMs) };
+  }
+
+  const problems = [
+    ...(create ? [] : [`${prefix}_MODEL must be a supported ${name} model`]),
+    ...(apiKey === undefined ? [`${provider.apiKeyName} is required`] : []),
+  ];
+
+  return { status: 'invalid', problems };
+}
+
+/**
+ * Reads the capability once per server process (restart to apply changes) and returns its adapter factory.
+ * Throws a value-free `AiError` when the capability is disabled or misconfigured.
+ */
+export function configuredAdapter<TAdapter>(
+  prefix: string,
+  providers: Providers<TAdapter>,
+): () => AdapterFactory<TAdapter> {
+  let config: CapabilityConfig<TAdapter> | undefined;
+
+  return () => {
+    if (!config) {
+      config = readCapability(process.env, prefix, providers);
+      if (config.status === 'invalid') {
+        console.warn(`${prefix} is off: ${config.problems.join('; ')}.`);
+      }
+    }
+
+    if (config.status !== 'configured') {
+      throw new AiError(config.status === 'missing' ? 'disabled' : 'invalid-config');
+    }
+
+    return config.createAdapter;
+  };
+}
+
+function readEnv(env: Env, name: string): string | undefined {
+  const value = env[name]?.trim();
+
+  return value === '' ? undefined : value;
+}

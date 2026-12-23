@@ -1,0 +1,132 @@
+name: CI
+
+on:
+  pull_request:
+    # The defaults plus `edited`: retargeting a pull request is an edit, and a pull
+    # request moved onto main must rerun with the full scope. A job-level filter on
+    # other edits would report `quality` as skipped, which a ruleset counts as passed.
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CI_SCOPE: ${{ (github.event_name != 'pull_request' || github.base_ref == 'main') && 'full' || 'local' }}
+    steps:
+      - name: Record comparison budget start
+        run: echo "CI_COMPARISON_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - name: Install browser for component tests
+        if: env.CI_SCOPE == 'full'
+        run: |
+          if sudo -n true 2>/dev/null; then
+            bun --bun x --no-install playwright install-deps chromium
+          fi
+          bun --bun x --no-install playwright install chromium
+      - if: env.CI_SCOPE == 'full'
+        run: bun run check:full
+      - if: env.CI_SCOPE == 'full'
+        run: bun run verify:ai-setup
+      - if: env.CI_SCOPE == 'local'
+        env:
+          CHECK_BASE: origin/${{ github.base_ref }}
+        run: bun run check:local
+      - name: Build production container
+        if: env.CI_SCOPE == 'full'
+        run: docker buildx build --load --tag template-production:ci .
+      - name: Smoke test production container
+        if: env.CI_SCOPE == 'full'
+        run: |
+          docker run --detach --name template-smoke-3000 \
+            --publish 127.0.0.1::3000 template-production:ci
+          docker run --detach --name template-smoke-8080 \
+            --publish 127.0.0.1::8080 --env PORT=8080 template-production:ci
+          for port in 3000 8080; do
+            container="template-smoke-$port"
+            address="$(docker port "$container" "$port/tcp")"
+            SMOKE_URL="http://$address/" bun run smoke
+            docker exec "$container" sh -c 'test "$(id -u)" -ne 0 && test "$(ls -A /app)" = .output'
+          done
+      - name: Container logs and cleanup
+        if: always() && env.CI_SCOPE == 'full'
+        run: |
+          for container in template-smoke-3000 template-smoke-8080; do
+            if docker inspect "$container" >/dev/null 2>&1; then
+              docker logs "$container"
+              docker rm --force "$container"
+            fi
+          done
+      - name: Check commit messages
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bun --bun x --no-install commitlint --from "$BASE_SHA" --to "$HEAD_SHA" --verbose
+      - name: Check whitespace
+        run: git diff --check "$(git hash-object -t tree /dev/null)" HEAD
+      - name: Check compiler comparison budget
+        id: compiler-budget
+        run: |
+          comparison_cutoff_seconds=$((8 * 60))
+          now=$(date +%s)
+          elapsed=$((now - CI_COMPARISON_STARTED_AT))
+          if [ "$elapsed" -ge 0 ] && [ "$elapsed" -lt "$comparison_cutoff_seconds" ]; then
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'run=false' >> "$GITHUB_OUTPUT"
+            echo '::notice::Skipping optional compiler comparison: insufficient time budget.'
+          fi
+      - name: Install isolated Rust compiler
+        id: rust-install
+        if: steps.compiler-budget.outputs.run == 'true'
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          uname -srm
+          test "$RUNNER_OS" = Linux
+          bun run setup:rust
+      - name: Check TS7 comparison baseline
+        id: ts7
+        if: steps.compiler-budget.outputs.run == 'true'
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          bun node_modules/typescript-7/bin/tsc --version
+          bun run typecheck
+      - name: Compare Rust compiler
+        id: rust
+        if: ${{ !cancelled() && steps.compiler-budget.outputs.run == 'true' && steps.rust-install.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          bun -p "'tsc-rs package ' + require('./packages/compiler-experiment/node_modules/tsc-rs/package.json').version"
+          bun run --cwd packages/compiler-experiment tsc-rs --version
+          bun run typecheck:rust
+      - name: Report compiler outcomes
+        if: always()
+        run: |
+          {
+            echo '## Optional Linux compiler comparison'
+            echo '| Stage | Outcome |'
+            echo '| --- | --- |'
+            echo '| Comparison budget available | ${{ steps.compiler-budget.outputs.run }} |'
+            echo '| Linux/Rust install | ${{ steps.rust-install.outcome }} |'
+            echo '| TS7 comparison baseline | ${{ steps.ts7.outcome }} |'
+            echo '| Rust 0.8.0 candidate | ${{ steps.rust.outcome }} |'
+            echo ''
+            echo 'Both commands generate routes and check the app and quality project. The required TS7 check remains in the full/local suite above.'
+            echo 'A skipped comparison means insufficient time budget or unsuccessful required checks/setup; inspect the job logs.'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,37 @@
+@layer components {
+  .root {
+    display: grid;
+    gap: var(--space-5);
+    max-width: 34rem;
+    width: 100%;
+  }
+
+  .intro h2,
+  .intro p {
+    margin: 0;
+  }
+
+  .intro p {
+    margin-top: var(--space-2);
+    color: var(--color-text-muted);
+  }
+
+  .group {
+    border: 0;
+    display: grid;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+  }
+
+  .group legend {
+    margin-bottom: 0.75rem;
+    padding: 0;
+    font-weight: 600;
+  }
+
+  .success {
+    margin: 0;
+    color: var(--color-action);
+  }
+}

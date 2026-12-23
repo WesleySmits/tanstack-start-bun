@@ -1,0 +1,7 @@
+[install]
+minimumReleaseAge = 86400
+
+[run]
+# `bun run` starts Node-shebang tools (Vite, Vitest, ESLint, Storybook, Playwright) on Bun even when
+# Node is installed. It does not cover `bun x`: hooks and CI call `bun --bun x --no-install <tool>`.
+bun = true

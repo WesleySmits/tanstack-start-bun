@@ -1,0 +1,6 @@
+@layer components {
+  .root {
+    width: var(--control-height-md);
+    padding: 0;
+  }
+}

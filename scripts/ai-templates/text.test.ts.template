@@ -1,0 +1,29 @@
+import { fakeText } from '@tanstack/ai/testing';
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+
+import { extractWith } from './text.server';
+
+const invoice = z.object({ customer: z.string(), total: z.number() });
+
+describe('extractWith wiring, with a scripted fake model', () => {
+  it('returns schema-validated data from one model call', async () => {
+    const model = fakeText();
+    model.setResponses([{ text: JSON.stringify({ customer: 'Acme', total: 42 }) }]);
+
+    const result = await extractWith(() => model, { schema: invoice, input: 'Invoice for Acme: EUR 42' });
+
+    expect(result).toEqual({ customer: 'Acme', total: 42 });
+    expect(model.state.callCount).toBe(1);
+  });
+
+  it('rejects output that does not match the schema without asking again', async () => {
+    const model = fakeText();
+    model.setResponses([{ text: JSON.stringify({ customer: 'Acme' }) }]);
+
+    await expect(extractWith(() => model, { schema: invoice, input: 'Invoice for Acme' })).rejects.toMatchObject({
+      reason: 'request-failed',
+    });
+    expect(model.state.callCount).toBe(1);
+  });
+});

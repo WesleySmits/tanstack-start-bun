@@ -1,0 +1,8 @@
+@layer components {
+  .root {
+    display: block;
+    min-height: calc(var(--control-height-md) * 2);
+    resize: vertical;
+    padding: var(--space-3);
+  }
+}

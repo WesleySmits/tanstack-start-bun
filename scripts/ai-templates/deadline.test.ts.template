@@ -1,0 +1,51 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { AiError } from './AiError';
+import { withDeadline } from './deadline';
+
+function pending(controller: AbortController) {
+  return new Promise<never>((_resolve, reject) => {
+    controller.signal.addEventListener('abort', () => {
+      reject(new Error('adapter saw the abort'));
+    });
+  });
+}
+
+describe('withDeadline', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('rejects at the deadline and aborts the provider call', async () => {
+    vi.useFakeTimers();
+    let signal: AbortSignal | undefined;
+    const call = withDeadline({ timeoutMs: 1_000 }, (controller) => {
+      signal = controller.signal;
+
+      return pending(controller);
+    });
+    vi.advanceTimersByTime(1_000);
+
+    await expect(call).rejects.toMatchObject({ reason: 'timeout' });
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it('rejects when the caller cancels', async () => {
+    const caller = new AbortController();
+    const call = withDeadline({ signal: caller.signal }, pending);
+    caller.abort();
+
+    await expect(call).rejects.toMatchObject({ reason: 'aborted' });
+  });
+
+  it('reports a provider failure once, keeping the cause for server logs', async () => {
+    const failure = new Error('provider said no');
+    const provider = vi.fn(() => Promise.reject(failure));
+
+    const error: unknown = await withDeadline({}, provider).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(AiError);
+    expect(error).toMatchObject({ reason: 'request-failed', cause: failure });
+    expect(provider).toHaveBeenCalledOnce();
+  });
+});

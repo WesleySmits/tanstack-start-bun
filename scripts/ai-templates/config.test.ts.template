@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+
+import { defineProvider, readCapability } from './config';
+
+const providers = {
+  local: defineProvider('LOCAL_API_KEY', ['small', 'large'], (model, apiKey, timeoutMs) => ({
+    model,
+    apiKey,
+    timeoutMs,
+  })),
+};
+const secret = 'secret-value-123';
+
+describe('readCapability', () => {
+  it('is missing without a provider, whatever else is set', () => {
+    expect(readCapability({ AI_TEXT_PROVIDER: ' ', AI_TEXT_MODEL: 'unknown' }, 'AI_TEXT', providers)).toEqual({
+      status: 'missing',
+    });
+  });
+
+  it('names invalid variables without echoing their values', () => {
+    const unknown = readCapability({ AI_TEXT_PROVIDER: secret }, 'AI_TEXT', providers);
+    const incomplete = readCapability({ AI_TEXT_PROVIDER: 'local', AI_TEXT_MODEL: secret }, 'AI_TEXT', providers);
+
+    expect(unknown).toEqual({ status: 'invalid', problems: ['AI_TEXT_PROVIDER must be one of: local'] });
+    expect(incomplete).toEqual({
+      status: 'invalid',
+      problems: ['AI_TEXT_MODEL must be a supported local model', 'LOCAL_API_KEY is required'],
+    });
+  });
+
+  it('creates the adapter for the selected model, key and deadline', () => {
+    const config = readCapability(
+      { AI_TEXT_PROVIDER: 'local', AI_TEXT_MODEL: 'large', LOCAL_API_KEY: secret },
+      'AI_TEXT',
+      providers,
+    );
+
+    expect(config.status === 'configured' && config.createAdapter(5_000)).toEqual({
+      model: 'large',
+      apiKey: secret,
+      timeoutMs: 5_000,
+    });
+  });
+});

@@ -1,0 +1,11 @@
+@layer components {
+  .control {
+    border-radius: 50%;
+  }
+  .indicator {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--color-action);
+  }
+}

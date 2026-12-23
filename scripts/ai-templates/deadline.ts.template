@@ -1,0 +1,53 @@
+import { AiError } from './AiError';
+
+export interface CallOptions {
+  /** Cancels the call, for example when the request that started it closes. */
+  signal?: AbortSignal;
+  /** Deadline for the whole call in milliseconds. Defaults to 60 seconds. */
+  timeoutMs?: number;
+}
+
+const defaultTimeoutMs = 60_000;
+
+/**
+ * Runs one provider call under the caller's signal and a deadline. There is no retry or fallback: the call
+ * either resolves or rejects once with an `AiError`, keeping the provider error in `cause`.
+ */
+export async function withDeadline<T>(
+  { signal, timeoutMs = defaultTimeoutMs }: CallOptions,
+  call: (controller: AbortController, timeoutMs: number) => Promise<T>,
+): Promise<T> {
+  if (signal?.aborted) {
+    throw new AiError('aborted');
+  }
+
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let handleAbort = (): void => undefined;
+  /** Rejects before the adapter sees the abort, so the caller gets the deadline's own reason. */
+  const stopped = new Promise<never>((_resolve, reject) => {
+    const stop = (reason: 'aborted' | 'timeout'): void => {
+      const error = new AiError(reason);
+      reject(error);
+      controller.abort(error);
+    };
+
+    timer = setTimeout(() => {
+      stop('timeout');
+    }, timeoutMs);
+    handleAbort = () => {
+      stop('aborted');
+    };
+
+    signal?.addEventListener('abort', handleAbort, { once: true });
+  });
+
+  try {
+    return await Promise.race([call(controller, timeoutMs), stopped]);
+  } catch (error) {
+    throw error instanceof AiError ? error : new AiError('request-failed', { cause: error });
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', handleAbort);
+  }
+}

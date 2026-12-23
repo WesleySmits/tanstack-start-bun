@@ -1,0 +1,13 @@
+node_modules
+.output
+.tanstack
+dist
+storybook-static
+coverage
+playwright-report
+test-results
+src/routeTree.gen.ts
+.fallow
+.env
+.env.*
+!.env.example

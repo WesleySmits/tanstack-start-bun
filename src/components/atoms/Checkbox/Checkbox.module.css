@@ -1,0 +1,14 @@
+@layer components {
+  .control {
+    border-radius: var(--radius-sm);
+  }
+  .control[data-checked] {
+    background: var(--color-action);
+    color: var(--color-on-action);
+  }
+  .indicator {
+    font-size: var(--font-size-sm);
+    font-weight: 700;
+    line-height: 1;
+  }
+}

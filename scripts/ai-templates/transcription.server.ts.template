@@ -1,0 +1,40 @@
+import { type AnyTranscriptionAdapter, generateTranscription, type TranscriptionResult } from '@tanstack/ai';
+import { createServerOnlyFn } from '@tanstack/react-start';
+import { randomUUID } from 'node:crypto';
+
+import { type AdapterFactory, configuredAdapter } from './config';
+import { type CallOptions, withDeadline } from './deadline';
+import { transcriptionProviders } from './transcription-providers';
+
+export interface TranscribeRequest extends CallOptions {
+  /** Audio as a File, Blob, ArrayBuffer or base64 string. */
+  audio: ArrayBuffer | Blob | File | string;
+  /** ISO-639-1 language code, such as `nl`. */
+  language?: string;
+}
+
+const transcriptionAdapter = createServerOnlyFn(configuredAdapter('AI_TRANSCRIPTION', transcriptionProviders));
+
+/** Transcribes audio with an explicit adapter factory, such as a fake in tests. */
+export function transcribeWith(
+  createAdapter: AdapterFactory<AnyTranscriptionAdapter>,
+  { audio, language, ...options }: TranscribeRequest,
+): Promise<TranscriptionResult> {
+  return withDeadline(options, (controller, timeoutMs) =>
+    generateTranscription({
+      adapter: createAdapter(timeoutMs),
+      audio,
+      threadId: randomUUID(),
+      abortSignal: controller.signal,
+      ...(language !== undefined && { language }),
+    }),
+  );
+}
+
+/**
+ * Transcribes audio with the configured provider. Call it from a server function after authorization.
+ * Rejects with `AiError`: `disabled`, `invalid-config`, `timeout`, `aborted` or `request-failed`.
+ */
+export async function transcribe(request: TranscribeRequest): Promise<TranscriptionResult> {
+  return transcribeWith(transcriptionAdapter(), request);
+}

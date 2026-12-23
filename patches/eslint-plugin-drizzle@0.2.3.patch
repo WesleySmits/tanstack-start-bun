@@ -1,0 +1,135 @@
+diff --git a/src/enforce-delete-with-where.js b/src/enforce-delete-with-where.js
+index ec8a0b2366d658690df2e144b2db6dbc7159f2d1..de8429b67323fd9e8b7399cd0acc8761d84235ad 100644
+--- a/src/enforce-delete-with-where.js
++++ b/src/enforce-delete-with-where.js
+@@ -4,7 +4,6 @@ const utils_1 = require("@typescript-eslint/utils");
+ const ast_1 = require("./utils/ast");
+ const options_1 = require("./utils/options");
+ const createRule = utils_1.ESLintUtils.RuleCreator(() => 'https://github.com/drizzle-team/eslint-plugin-drizzle');
+-let lastNodeName = '';
+ const deleteRule = createRule({
+     defaultOptions: [{ drizzleObjectName: [] }],
+     name: 'enforce-delete-with-where',
+@@ -29,20 +28,21 @@ const deleteRule = createRule({
+     },
+     create(context, options) {
+         return {
+-            MemberExpression: (node) => {
+-                if (node.property.type === 'Identifier') {
+-                    if (node.property.name === 'delete' && lastNodeName !== 'where' && (0, options_1.isDrizzleObj)(node, options)) {
+-                        context.report({
+-                            node,
+-                            messageId: 'enforceDeleteWithWhere',
+-                            data: {
+-                                drizzleObjName: (0, ast_1.resolveMemberExpressionPath)(node),
+-                            },
+-                        });
+-                    }
+-                    lastNodeName = node.property.name;
++            CallExpression: (node) => {
++                const member = node.callee;
++                if (member.type === 'MemberExpression'
++                    && member.property.type === 'Identifier'
++                    && member.property.name === 'delete'
++                    && (0, options_1.isDrizzleObj)(member, options)
++                    && !(0, ast_1.hasWhereInChain)(node)) {
++                    context.report({
++                        node: member,
++                        messageId: 'enforceDeleteWithWhere',
++                        data: {
++                            drizzleObjName: (0, ast_1.resolveMemberExpressionPath)(member),
++                        },
++                    });
+                 }
+-                return;
+             },
+         };
+     },
+diff --git a/src/enforce-update-with-where.js b/src/enforce-update-with-where.js
+index 6bc64a20b30db92402449632cf545732f761b731..a354cda2715fe535913c761292ac75753b926911 100644
+--- a/src/enforce-update-with-where.js
++++ b/src/enforce-update-with-where.js
+@@ -4,7 +4,6 @@ const utils_1 = require("@typescript-eslint/utils");
+ const ast_1 = require("./utils/ast");
+ const options_1 = require("./utils/options");
+ const createRule = utils_1.ESLintUtils.RuleCreator(() => 'https://github.com/drizzle-team/eslint-plugin-drizzle');
+-let lastNodeName = '';
+ const updateRule = createRule({
+     defaultOptions: [{ drizzleObjectName: [] }],
+     name: 'enforce-update-with-where',
+@@ -29,26 +28,25 @@ const updateRule = createRule({
+     },
+     create(context, options) {
+         return {
+-            MemberExpression: (node) => {
+-                if (node.property.type === 'Identifier') {
+-                    if (lastNodeName !== 'where'
+-                        && node.property.name === 'set'
+-                        && node.object.type === 'CallExpression'
+-                        && node.object.callee.type === 'MemberExpression'
+-                        && node.object.callee.property.type === 'Identifier'
+-                        && node.object.callee.property.name === 'update'
+-                        && (0, options_1.isDrizzleObj)(node.object.callee, options)) {
+-                        context.report({
+-                            node,
+-                            messageId: 'enforceUpdateWithWhere',
+-                            data: {
+-                                drizzleObjName: (0, ast_1.resolveMemberExpressionPath)(node.object.callee),
+-                            },
+-                        });
+-                    }
+-                    lastNodeName = node.property.name;
++            CallExpression: (node) => {
++                const member = node.callee;
++                if (member.type === 'MemberExpression'
++                    && member.property.type === 'Identifier'
++                    && member.property.name === 'set'
++                    && member.object.type === 'CallExpression'
++                    && member.object.callee.type === 'MemberExpression'
++                    && member.object.callee.property.type === 'Identifier'
++                    && member.object.callee.property.name === 'update'
++                    && (0, options_1.isDrizzleObj)(member.object.callee, options)
++                    && !(0, ast_1.hasWhereInChain)(node)) {
++                    context.report({
++                        node: member,
++                        messageId: 'enforceUpdateWithWhere',
++                        data: {
++                            drizzleObjName: (0, ast_1.resolveMemberExpressionPath)(member.object.callee),
++                        },
++                    });
+                 }
+-                return;
+             },
+         };
+     },
+diff --git a/src/utils/ast.js b/src/utils/ast.js
+index 0be953fb5b67b696c2cef5be47d6fae4209dc980..99c455b846e47f1166703c91944df539a9db8c82 100644
+--- a/src/utils/ast.js
++++ b/src/utils/ast.js
+@@ -1,6 +1,6 @@
+ "use strict";
+ Object.defineProperty(exports, "__esModule", { value: true });
+-exports.resolveMemberExpressionPath = void 0;
++exports.hasWhereInChain = exports.resolveMemberExpressionPath = void 0;
+ const resolveMemberExpressionPath = (node) => {
+     let objectExpression = node.object;
+     let fullName = '';
+@@ -40,3 +40,18 @@ const resolveMemberExpressionPath = (node) => {
+     return fullName;
+ };
+ exports.resolveMemberExpressionPath = resolveMemberExpressionPath;
++const hasWhereInChain = (call) => {
++    let current = call;
++    while (current.parent?.type === 'MemberExpression'
++        && current.parent.object === current
++        && current.parent.parent?.type === 'CallExpression'
++        && current.parent.parent.callee === current.parent) {
++        const member = current.parent;
++        if (member.property.type === 'Identifier' && member.property.name === 'where') {
++            return true;
++        }
++        current = member.parent;
++    }
++    return false;
++};
++exports.hasWhereInChain = hasWhereInChain;

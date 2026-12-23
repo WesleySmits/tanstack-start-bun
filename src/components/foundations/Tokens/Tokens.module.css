@@ -1,0 +1,32 @@
+@layer components {
+  .root {
+    box-sizing: border-box;
+    max-width: 70rem;
+    padding: 2rem;
+    width: 100%;
+  }
+
+  .root p {
+    color: var(--color-text-muted);
+  }
+
+  .scroll {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-gutter: auto;
+  }
+
+  .root table {
+    width: 100%;
+    min-width: 40rem;
+    text-align: left;
+    border-collapse: collapse;
+  }
+
+  .root th,
+  .root td {
+    border-bottom: 1px solid var(--color-border);
+    padding: 0.75rem;
+  }
+}

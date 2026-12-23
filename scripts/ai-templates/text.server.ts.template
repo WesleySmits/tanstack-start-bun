@@ -1,0 +1,46 @@
+import { type AnyTextAdapter, chat, type InferSchemaType, type SchemaInput } from '@tanstack/ai';
+import { createServerOnlyFn } from '@tanstack/react-start';
+import { randomUUID } from 'node:crypto';
+
+import { type AdapterFactory, configuredAdapter } from './config';
+import { type CallOptions, withDeadline } from './deadline';
+import { textProviders } from './text-providers';
+
+export interface ExtractRequest<TSchema extends SchemaInput> extends CallOptions {
+  /** A Zod (or other Standard Schema) object; the result is validated against it. */
+  schema: TSchema;
+  /** The source text. */
+  input: string;
+  /** Optional system instructions. */
+  instructions?: string;
+}
+
+const textAdapter = createServerOnlyFn(configuredAdapter('AI_TEXT', textProviders));
+
+/** Extracts schema-validated data with an explicit adapter factory, such as a fake in tests. */
+export function extractWith<TSchema extends SchemaInput>(
+  createAdapter: AdapterFactory<AnyTextAdapter>,
+  { schema, input, instructions, ...options }: ExtractRequest<TSchema>,
+): Promise<InferSchemaType<TSchema>> {
+  return withDeadline(options, (controller, timeoutMs) =>
+    chat({
+      adapter: createAdapter(timeoutMs),
+      threadId: randomUUID(),
+      messages: [{ role: 'user', content: input }],
+      systemPrompts: instructions === undefined ? [] : [instructions],
+      outputSchema: schema,
+      stream: false,
+      abortController: controller,
+    }),
+  );
+}
+
+/**
+ * Extracts schema-validated data with the configured provider. Call it from a server function after
+ * authorization. Rejects with `AiError`: `disabled`, `invalid-config`, `timeout`, `aborted` or `request-failed`.
+ */
+export async function extractStructured<TSchema extends SchemaInput>(
+  request: ExtractRequest<TSchema>,
+): Promise<InferSchemaType<TSchema>> {
+  return extractWith(textAdapter(), request);
+}

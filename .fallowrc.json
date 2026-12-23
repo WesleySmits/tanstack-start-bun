@@ -1,0 +1,38 @@
+{
+  "$schema": "./node_modules/fallow/schema.json",
+  "extends": ["./node_modules/@wesley/quality/fallow.json"],
+  "plugins": ["node_modules/@wesley/quality/fallow-tooling.json", "node_modules/@wesley/quality/fallow-oxlint.json"],
+  "ignorePatterns": ["packages/compiler-experiment/**"],
+  "entry": [
+    "oxlint.config.ts",
+    "src/start.ts",
+    "src/config/idleTimeout.ts",
+    "src/auth/functions.ts",
+    "src/ai/*.server.ts"
+  ],
+  "ignoreDependencies": ["@tanstack/react-start", "react-dom"],
+  "boundaries": {
+    "coverage": {
+      "allowUnmatched": [
+        "packages/**",
+        "scripts/**",
+        "tests/**",
+        ".storybook/**",
+        "*.config.*",
+        "src/components/foundations/**",
+        "src/components/cn.test.ts",
+        "src/router.tsx",
+        "src/start.ts",
+        "src/server.ts",
+        "src/testing/**/*.test.{ts,tsx}",
+        "src/testing/**/*.test-utils.{ts,tsx}"
+      ]
+    }
+  },
+  "health": {
+    "ignore": ["src/routeTree.gen.ts"]
+  },
+  "duplicates": {
+    "threshold": 1.5
+  }
+}
